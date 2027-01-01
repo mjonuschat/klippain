@@ -24,7 +24,7 @@ class HomingRunner:
     """Run the real templates with a minimal model of homing and motion."""
 
     def __init__(self, homed='xyz', y=100, *, provider=False, probe='indx_load_cell',
-                 side='low', clearance=50, y_endstop=250, provider_result='home', y_offset=0,
+                 side='front', clearance=50, y_endstop=250, provider_result='home', y_offset=0,
                  enabled=True):
         self.macros = sections()
         self.y_offset = y_offset
@@ -194,27 +194,28 @@ class HomingIntegrationTest(unittest.TestCase):
         self.assertEqual(['Y', 'X'], [event[1] for event in runner.events if event[0] == 'home'])
 
     def test_clearance_is_conditional_on_dock_side(self):
-        for side, y, should_move in (('low', 20, True), ('low', 50, False), ('low', 80, False),
-                                     ('high', 80, True), ('high', 50, False), ('high', 20, False)):
+        for side, y, should_move in (('front', 20, True), ('front', 50, False), ('front', 80, False),
+                                     ('rear', 80, True), ('rear', 50, False), ('rear', 20, False)):
             with self.subTest(side=side, y=y):
                 runner = HomingRunner(homed='xyz', y=y, side=side, clearance=50)
                 runner.run({'X': '0'})
                 self.assertEqual(should_move, ('move', 'Y', 50.0) in runner.events)
 
     def test_clearance_uses_machine_coordinates_with_gcode_offset(self):
-        runner = HomingRunner(homed='xyz', y=80, side='high', clearance=50, y_offset=20)
+        runner = HomingRunner(homed='xyz', y=80, side='rear', clearance=50, y_offset=20)
         runner.run({'X': '0'})
         self.assertEqual(50, runner.printer['toolhead']['position']['y'])
 
     def test_clearance_uses_y_after_homing_and_backoff(self):
-        runner = HomingRunner(homed='xz', y=20, side='low', clearance=50, y_endstop=250)
+        runner = HomingRunner(homed='xz', y=20, side='front', clearance=50, y_endstop=250)
         runner.run({'X': '0'})
         self.assertIn(('home', 'Y'), runner.events)
         self.assertNotIn(('move', 'Y', 50.0), runner.events)
 
     def test_invalid_clearance_stops_x_before_motion(self):
-        for side, clearance in (('', 50), ('middle', 50), ('low', None), ('high', math.nan),
-                                ('low', math.inf), ('low', -1), ('high', 251)):
+        for side, clearance in (('', 50), ('middle', 50), ('low', 50), ('high', 50),
+                                ('front', None), ('rear', math.nan), ('front', math.inf),
+                                ('front', -1), ('rear', 251)):
             with self.subTest(side=side, clearance=clearance):
                 runner = HomingRunner(side=side, clearance=clearance)
                 with self.assertRaises(ValueError):
